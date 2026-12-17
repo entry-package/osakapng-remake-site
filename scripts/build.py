@@ -79,6 +79,7 @@ def link(target, current):
     if not path.startswith('/'):
         path = urljoin(current.rstrip('/') + '/', path)
     path = ARTICLE_ALIASES.get(path.rstrip('/'), path)
+    path = LIST_ALIASES.get(path.rstrip('/'), path)
     # Preserve query/fragment, including legacy categoryId links.
     relative = os.path.relpath(path.lstrip('/') or '.', current.lstrip('/') or '.')
     if not Path(path).suffix:
@@ -286,10 +287,19 @@ def policy(c):
     return page_intro('SITE INFORMATION','このサイトのCookieについて','ウェブサイトでの情報の取り扱いについて。') + '<section class="container prose policy"><h2>このサイトで使用する機能</h2><p>このサイトは静的なページで構成されており、アクセス解析、広告配信、SNSの埋め込み、会員ログインのためのCookieを設定していません。</p><h2>お問い合わせ</h2><p>お問い合わせページの入力内容は、メールアプリへの受け渡し、または本文のコピーにのみ利用します。このサイトのサーバーには送信・保存しません。</p><h2>外部サービス</h2><p>SNS、動画配信、ショップなどのリンク先は外部サービスです。移動後の情報の取り扱いは、それぞれのサービスのポリシーをご確認ください。</p><h2>運営</h2><p>株式会社PACkage<br><a href="mailto:info@package-inc.com">info@package-inc.com</a></p></section>'
 
 
+# Keep historical list pages usable, with one search and sharing URL per list.
+LIST_ALIASES = {
+    '/_blog': '/newsevents',
+    '/blog/categories': '/newsevents',
+    '/blog/categories/news-1175894': '/newsevents',
+    '/blog/categories/member-1155238': '/member',
+}
+
+
 def render(path, heading, body, description='', cover='', production=False):
     # GitHub Pages serves every route as <path>/index.html and 301s the slashless form,
     # so the canonical URL (and og:url, sitemap) must carry the trailing slash.
-    canonical = ORIGIN + (path.rstrip('/') + '/' if path != '/' else '/')
+    canonical = ORIGIN + LIST_ALIASES.get(path, path).rstrip('/') + '/'
     css = asset('styles.css', path); js = asset('script.js', path)
     nav = ''.join(anchor(url,name,path) for url,name in [('/member','MEMBER'),('/newsevents','NEWS'),('/about','ABOUT'),('/#goods','GOODS'),('/contact','CONTACT')])
     footer = ''.join(anchor(url,name,path) for name,url in SOCIALS)
@@ -400,7 +410,9 @@ def main():
             u=urlsplit(urljoin(ORIGIN+'/404/',value))
             tag[attr]=urlunsplit(('', '', base_path + u.path, u.query, u.fragment))
     (OUT/'404.html').write_text(str(notfound))
-    urls = ''.join('<url><loc>'+e(ORIGIN+path.rstrip('/')+'/')+'</loc></url>' for path in ROUTES if path!='/404')
+    if not (LIST_ALIASES.keys() | set(LIST_ALIASES.values())) <= ROUTES.keys() or LIST_ALIASES.keys() & set(LIST_ALIASES.values()):
+        raise ValueError('List aliases must point directly to an existing public list')
+    urls = ''.join('<url><loc>'+e(ORIGIN+path.rstrip('/')+'/')+'</loc></url>' for path in ROUTES if path != '/404' and path not in LIST_ALIASES)
     (OUT/'sitemap.xml').write_text('<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'+urls+'</urlset>')
     (OUT/'robots.txt').write_text('User-agent: *\n'+('Allow: /\nSitemap: '+ORIGIN+'/sitemap.xml\n' if opt.production else 'Disallow: /\n'))
     write_redirects()

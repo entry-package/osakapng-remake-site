@@ -35,6 +35,12 @@ member_updates = json.loads((ROOT/'content/member-updates.json').read_text())
 roster_additions = json.loads((ROOT/'content/roster-additions.json').read_text())
 link_corrections = json.loads((ROOT/'content/link-corrections.json').read_text())['links']
 article_aliases = json.loads((ROOT/'content/article-aliases.json').read_text())
+list_aliases = {
+    '/_blog': '/newsevents',
+    '/blog/categories': '/newsevents',
+    '/blog/categories/news-1175894': '/newsevents',
+    '/blog/categories/member-1155238': '/member',
+}
 published_pages = [p for p in pages if p['path'] not in article_aliases]
 failures = []
 checks = []
@@ -140,7 +146,16 @@ for path,entry in routes.items():
     check(soup.title and len(soup.title.get_text())>5,'page_title',path)
     expected_robots = 'index,follow' if args.production and path != '/404' else 'noindex,nofollow'
     check(soup.find('meta',attrs={'name':'robots'}).get('content') == expected_robots, 'indexing_policy', path)
-    check(soup.select_one('link[rel="canonical"]')['href'] == 'https://www.pngesports.com' + (path.rstrip('/') + '/' if path != '/' else '/'), 'canonical_url', path)
+    expected = 'https://www.pngesports.com' + list_aliases.get(path, path).rstrip('/') + '/'
+    check([el.get('href') for el in soup.select('link[rel~="canonical"]')] == [expected], 'canonical_url', path)
+    check([el.get('content') for el in soup.select('meta[property="og:url"]')] == [expected], 'share_url', path)
+    if path in list_aliases:
+        other = BeautifulSoup((OUT/routes[list_aliases[path]]['file']).read_text(), 'html.parser')
+        def content_of(doc, route):
+            base = 'https://www.pngesports.com' + route + '/'
+            return (list(doc.main.stripped_strings), [urljoin(base, tag.get('href') or tag.get('src'))
+                    for tag in doc.select('main a[href], main img[src]')])
+        check(content_of(soup, path) == content_of(other, list_aliases[path]), 'same_list_content', path)
     check(not re.search(r'\{\{[A-Z_]+\}\}',html),'no_template_tokens',path)
     check(not soup.select('script[src^="http"],iframe'),'no_platform_script_or_embed',path)
     ids = [x['id'] for x in soup.select('[id]')]
@@ -148,11 +163,11 @@ for path,entry in routes.items():
     active_links = [a['href'] for a in soup.select('a[href]')]
     check(
         not any(
-            url.netloc == 'www.pngesports.com' and url.path.rstrip('/') in article_aliases
+            url.netloc == 'www.pngesports.com' and url.path.rstrip('/') in (article_aliases.keys() | list_aliases.keys())
             for url in (urlsplit(urljoin('https://www.pngesports.com' + path.rstrip('/') + '/', href))
-                        for href in active_links)
+                        for href in active_links if not href.startswith('#'))
         ),
-        'no_article_alias_links', path,
+        'no_internal_alias_links', path,
     )
     check(not any(url in link_corrections for url in active_links), 'no_reviewed_broken_destinations',path)
     check(not any((urlsplit(url).hostname or '').endswith('strikingly.com') for url in active_links), 'no_retired_platform_destinations',path)
@@ -201,8 +216,10 @@ for path in departed:
 expected_robots_file = 'User-agent: *\n' + ('Allow: /\nSitemap: https://www.pngesports.com/sitemap.xml\n' if args.production else 'Disallow: /\n')
 check((OUT/'robots.txt').read_text() == expected_robots_file, 'robots_file_policy', args.production)
 check((OUT/'.nojekyll').is_file(), 'jekyll_disabled', '.nojekyll')
-sitemap_urls = {element.text for element in ET.parse(OUT/'sitemap.xml').iter('{http://www.sitemaps.org/schemas/sitemap/0.9}loc')}
-check(sitemap_urls == {'https://www.pngesports.com' + path.rstrip('/') + '/' for path in routes if path != '/404'}, 'sitemap_routes', len(sitemap_urls))
+sitemap_rows = [element.text for element in ET.parse(OUT/'sitemap.xml').iter('{http://www.sitemaps.org/schemas/sitemap/0.9}loc')]
+sitemap_urls = set(sitemap_rows)
+check(len(sitemap_rows) == len(sitemap_urls), 'unique_sitemap_urls', len(sitemap_rows))
+check(sitemap_urls == {'https://www.pngesports.com' + path.rstrip('/') + '/' for path in routes if path != '/404' and path not in list_aliases}, 'sitemap_routes', len(sitemap_urls))
 fallback = BeautifulSoup((OUT/'404.html').read_text(), 'html.parser')
 check(fallback.select_one('meta[name="robots"]')['content'] == 'noindex,nofollow', 'fallback_not_indexed', '404.html')
 base_path = '/' + args.base_path.strip('/') if args.base_path.strip('/') else ''
