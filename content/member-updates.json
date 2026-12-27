@@ -29,5 +29,16 @@
         "href": "https://www.twitch.tv/hukutu4949"
       }
     ]
+  },
+  "/blog/7e2b75b2ff9": {
+    "membership_state": "departed",
+    "status": "卒業済み",
+    "notice": "紫乃花りおはOsakaPNGを卒業しています。このページのプロフィール・配信先は、所属当時の記録として掲載しています。",
+    "summary": "紫乃花 りお（OsakaPNG卒業済み）。所属当時のプロフィールと活動の記録。",
+    "source_type": "official_discord_announcement",
+    "observed_at": "2026-12-27",
+    "source_note": "2026-12-05 Discord announcement (1578717897143091314 / 1578728040173666465) and owner approval of PR #18 on 2026-12-27.",
+    "source_urls": [],
+    "additional_links": []
   }
 }
